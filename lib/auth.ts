@@ -60,9 +60,23 @@ export async function setAuthCookie(token: string){
     });
 }
 
+// Ambil data session pengguna 
+export async function getServerSession(){
+    const cookieStore = await cookies();
+    
+    const token = cookieStore.get('auth_token')?.value;
+    if (!token) return null;
+
+    const user = await verifyToken(token);
+    if (!user) return null; 
+
+    return user;
+}
+
 // Delete auth cookie, logout user 
 export async function deleteAuthCookie(){
     const cookieStore = await cookies();
     cookieStore.delete('token');
 }
+
 

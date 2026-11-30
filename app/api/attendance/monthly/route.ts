@@ -5,7 +5,7 @@ import { unauthorized } from "next/navigation";
 
 export async function GET(req: NextRequest){
     const user = await getServerSession();
-    if (!user) return NextResponse.json({error: unauthorized}, {status: 401});
+    if (!user) return NextResponse.json({error: 'Unauthorized'}, {status: 401});
 
     const { searchParams } = new URL(req.url);
     const month = parseInt(searchParams.get('month') || String(new Date().getMonth() + 1));

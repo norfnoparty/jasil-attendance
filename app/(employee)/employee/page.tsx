@@ -4,26 +4,9 @@ import { getDashboardData } from '@/lib/dashboard';
 
 export default async function DashboardPage() {
   const data = await getDashboardData();
-  if (data.error === 'Unauthorized') redirect('/login');
 
   if ('error' in data) {
-  redirect('/login');
-}
-  const today = format(new Date(), 'yyyy-MM-dd');
-  const todayRecord = data.todayRecord;
-  const jamMasuk = todayRecord?.jamMasuk?.toTimeString().slice(0, 5) ?? '--:--';
-  const jamKeluar = todayRecord?.jamKeluar?.toTimeString().slice(0, 5) ?? '--:--';
-  const status = todayRecord?.status ?? 'BELUM ABSEN';
-
-  const lateMinutes = todayRecord && status === 'TERLAMBAT'
-    ? hitungLateMinutes(jamMasuk, data.shift.jamMasuk, data.shift.toleransiMenit)
-    : 0;
-
-  const sisaCuti = data.leaveQuota?.sisaHari ?? 0;
-  const totalCuti = data.leaveQuota?.totalHari ?? 12;
-
-
-  if (!data) {
+    if (data.error === 'Unauthorized') redirect('/login');
     return (
       <main className="flex-1 min-h-screen">
         <div className="content-body">
@@ -34,6 +17,19 @@ export default async function DashboardPage() {
       </main>
     );
   }
+
+  const todayRecord = data.todayRecord;
+  const jamMasuk = todayRecord?.jamMasuk?.toISOString().slice(11, 16) ?? '--:--';
+  const jamKeluar = todayRecord?.jamKeluar?.toISOString().slice(11, 16) ?? '--:--';
+  const status = todayRecord?.status ?? 'BELUM ABSEN';
+
+  const lateMinutes = todayRecord && status === 'TERLAMBAT'
+    ? hitungLateMinutes(jamMasuk, data.shift.jamMasuk, data.shift.toleransiMenit)
+    : 0;
+
+  const sisaCuti = data.leaveQuota?.sisaHari ?? 0;
+  const totalCuti = data.leaveQuota?.totalHari ?? 12;
+  const usedPercent = totalCuti > 0 ? Math.min(100, Math.max(0, (1 - sisaCuti / totalCuti) * 100)) : 0;
 
   return (
     <>
@@ -55,7 +51,7 @@ export default async function DashboardPage() {
             <div className="stat-card">
               <div className="stat-header"><span className="stat-label">Clock Out Hari Ini</span></div>
               <div className="stat-value">{jamKeluar}</div>
-              {['TANPA CLOCK OUT', 'PULANG CEPAT'].includes(status) ? (
+              {['TANPA_CLOCK_OUT', 'PULANG_CEPAT'].includes(status) ? (
                 <div className="status-badge warning">{status}</div>
               ) : jamKeluar === '--:--' ? (
                 <div className="status-badge warning">Belum Clock Out</div>
@@ -68,7 +64,7 @@ export default async function DashboardPage() {
               <div className="stat-header"><span className="stat-label">Sisa Kuota Cuti Tahunan</span></div>
               <div className="quota-value">{sisaCuti} / {totalCuti} Hari</div>
               <div className="progress-bar">
-                <div className="progress-fill" style={{ width: `${(1 - sisaCuti/totalCuti)*100}%` }}></div>
+                <div className="progress-fill" style={{ width: `${usedPercent}%` }}></div>
               </div>
             </div>
           </div>
@@ -81,7 +77,7 @@ export default async function DashboardPage() {
                 {data.overtime.length > 0 ? data.overtime.map(o => (
                   <tr key={o.id}>
                     <td>{format(new Date(o.tanggalLembur), 'dd MMM')}</td>
-                    <td>{o.jamMulai?.toTimeString().slice(0,5)} - {o.jamSelesai?.toTimeString().slice(0,5)}</td>
+                    <td>{o.jamMulai?.toISOString().slice(11, 16) ?? '--:--'} - {o.jamSelesai?.toISOString().slice(11, 16) ?? '--:--'}</td>
                     <td>{o.deskripsi}</td>
                     <td><span className={`status-badge ${o.status.toLowerCase()}`}>{o.status}</span></td>
                   </tr>

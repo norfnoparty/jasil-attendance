@@ -8,6 +8,8 @@ export async function getDashboardData() {
     const userId = Number(user.id);
     const today = new Date();
     const firstDay = new Date(Date.UTC(today.getFullYear(), today.getMonth(), 1));
+    const lastDay = new Date(Date.UTC(today.getFullYear(), today.getMonth() + 1, 0, 23, 59, 59));
+    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
     const [pengguna, records, leaveQuota, overtime] = await Promise.all([
         prisma.pengguna.findUnique({
@@ -22,7 +24,7 @@ export async function getDashboardData() {
             where: { id_pengguna_tahun: { idPengguna: userId, tahun: today.getFullYear() } }
         }),
         prisma.lembur.findMany({
-            where: { idPengguna: userId, tanggalLembur: { gte: firstDay, lte: today } },
+            where: { idPengguna: userId, tanggalLembur: { gte: firstDay, lte: lastDay } },
             orderBy: { tanggalLembur: 'asc' }
         })
     ]);
@@ -30,7 +32,7 @@ export async function getDashboardData() {
     if (!pengguna) return { error: 'User not found' };
 
     const todayRecord = records.find(r =>
-        r.tanggalPresensi.toISOString().split('T')[0] === today.toISOString().split('T')[0]
+        r.tanggalPresensi.toISOString().split('T')[0] === todayStr
     );
 
     return {

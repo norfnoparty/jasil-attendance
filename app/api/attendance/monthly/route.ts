@@ -1,7 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
 import { getServerSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { unauthorized } from "next/navigation";
 
 export async function GET(req: NextRequest){
     const user = await getServerSession();
@@ -16,7 +15,7 @@ export async function GET(req: NextRequest){
     
     const records = await prisma.presensi.findMany({
         where: {
-            idPengguna: Number(user.idPengguna),
+            idPengguna: Number(user.id),
             tanggalPresensi: {gte: start, lte: end}
         }, 
         orderBy: { tanggalPresensi: 'asc' }

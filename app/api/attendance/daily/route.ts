@@ -10,6 +10,10 @@ export async function GET(req: NextRequest){
     const dateStr = searchParams.get('date') || new Date().toISOString().split('T')[0];
     const date = new Date(dateStr);
 
+    if (isNaN(date.getTime())) {
+    return NextResponse.json({ error: 'Invalid date' }, { status: 400 });
+    };
+
     const record = await prisma.presensi.findUnique({
         where: {
             id_pengguna_tanggal_presensi: {
@@ -26,8 +30,8 @@ export async function GET(req: NextRequest){
     return NextResponse.json({
         data: {
             tanggalPresensi: record.tanggalPresensi.toISOString().split('T')[0],
-            jamMasuk: record.jamMasuk?.toTimeString().slice(0, 5) || null,
-            jamKeluar: record.jamKeluar?. toTimeString().slice(0, 5) || null,
+            jamMasuk: record.jamMasuk?.toISOString().slice(11, 16) || null,
+            jamKeluar: record.jamKeluar?.toISOString().slice(11, 16) || null,
             status: record.status
         }
     });

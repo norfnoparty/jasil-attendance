@@ -1,43 +1,48 @@
+import { getServerSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
-export async function getDashboardData(userId: number, start: string, end: string) {
-    const pengguna = await prisma.pengguna.findUnique({
-        where: { id: userId },
-        select: { id: true, nama: true, pin: true, jamMasuk: true, jamKeluar: true, toleransiMenit: true },
-    });
+export async function getDashboardData() {
+    const user = await getServerSession();
+    if (!user) return { error: 'Unauthorized' };
 
-    if (!pengguna) return null;
+    const userId = Number(user.id);
+    const today = new Date();
+    const firstDay = new Date(Date.UTC(today.getFullYear(), today.getMonth(), 1));
 
-    const records = await prisma.presensi.findMany({
-        where: {
-        idPengguna: pengguna.id,
-        tanggalPresensi: { gte: new Date(start), lte: new Date(end) },
-        },
-        orderBy: { tanggalPresensi: 'asc' },
-        select: { tanggalPresensi: true, jamMasuk: true, jamKeluar: true, status: true },
-    });
+    const [pengguna, records, leaveQuota, overtime] = await Promise.all([
+        prisma.pengguna.findUnique({
+            where: { id: userId },
+            select: { nama: true, pin: true, role: true, jamMasuk: true, jamKeluar: true, toleransiMenit: true }
+        }),
+        prisma.presensi.findMany({
+            where: { idPengguna: userId, tanggalPresensi: { gte: firstDay, lte: today } },
+            orderBy: { tanggalPresensi: 'desc' }
+        }),
+        prisma.leaveQuota.findUnique({
+            where: { id_pengguna_tahun: { idPengguna: userId, tahun: today.getFullYear() } }
+        }),
+        prisma.lembur.findMany({
+            where: { idPengguna: userId, tanggalLembur: { gte: firstDay, lte: today } },
+            orderBy: { tanggalLembur: 'asc' }
+        })
+    ]);
 
-    const fmtTime = (d: Date | null): string | null => {
-        if (!d) return null;
-        return d.toISOString().slice(11, 16);
-    };
+    if (!pengguna) return { error: 'User not found' };
 
-    const data = records.map((r) => ({
-        tanggal: r.tanggalPresensi.toISOString().slice(0, 10),
-        jamMasuk: fmtTime(r.jamMasuk),
-        jamKeluar: fmtTime(r.jamKeluar),
-        status: r.status,
-    }));
+    const todayRecord = records.find(r =>
+        r.tanggalPresensi.toISOString().split('T')[0] === today.toISOString().split('T')[0]
+    );
 
     return {
-        user: { nama: pengguna.nama, pin: pengguna.pin },
-        shift: { jamMasuk: fmtTime(pengguna.jamMasuk), jamKeluar: fmtTime(pengguna.jamKeluar), toleransiMenit: pengguna.toleransiMenit },
-        data,
+        user: { nama: pengguna.nama, pin: pengguna.pin, role: pengguna.role },
+        todayRecord,
+        records,
+        leaveQuota,
+        overtime,
+        shift: {
+            jamMasuk: pengguna.jamMasuk.toISOString().slice(11, 16),
+            jamKeluar: pengguna.jamKeluar.toISOString().slice(11, 16),
+            toleransiMenit: pengguna.toleransiMenit
+        }
     };
-    }
-
-    export function hitungLateMinutes(jamMasuk: string, shiftMasuk: string, toleransiMenit: number): number {
-    const [h, m] = jamMasuk.split(':').map(Number);
-    const [sh, sm] = shiftMasuk.split(':').map(Number);
-    return Math.max(0, (h * 60 + m) - (sh * 60 + sm) - toleransiMenit);
 }

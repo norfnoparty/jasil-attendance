@@ -1,98 +1,93 @@
-'use client';
-
-import useSWR from 'swr';
 import { format } from 'date-fns';
+import { redirect } from 'next/navigation';
+import { getDashboardData } from '@/lib/dashboard';
 
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  const data = await getDashboardData();
+  if (data.error === 'Unauthorized') redirect('/login');
+
+  if ('error' in data) {
+  redirect('/login');
+}
   const today = format(new Date(), 'yyyy-MM-dd');
-  const firstDay = format(new Date(new Date().getFullYear(), new Date().getMonth(), 1), 'yyyy-MM-dd');
+  const todayRecord = data.todayRecord;
+  const jamMasuk = todayRecord?.jamMasuk?.toTimeString().slice(0, 5) ?? '--:--';
+  const jamKeluar = todayRecord?.jamKeluar?.toTimeString().slice(0, 5) ?? '--:--';
+  const status = todayRecord?.status ?? 'BELUM ABSEN';
 
-  // API baca JWT dari cookie httpOnly secara otomatis — tidak perlu kirim PIN
-  const { data, error, isLoading } = useSWR(
-    `/api/attendance?start=${firstDay}&end=${today}`,
-    (url) => fetch(url).then(r => r.json()),
-    { refreshInterval: 60_000 }
-  );
-
-  if (isLoading) return <div className="loading">Memuat...</div>;
-  if (error || data?.error === 'Unauthorized') return <div className="error">Silakan login ulang</div>;
-  if (data?.error) return <div className="error">{data.error}</div>;
-
-  // DEBUG: tampilkan raw data di console
-  console.log('API response:', data);
-  console.log('today:', today);
-
-  // Konfigurasi data dashboard
-  const todayRecord = data?.data?.find((d: { tanggal: string; jamMasuk: string; jamKeluar: string; status: string }) => d.tanggal === today);
-  const jamMasuk = todayRecord?.jamMasuk ?? '--:--';
-  const jamKeluar = todayRecord?.jamKeluar ?? '--:--';
-  const status = todayRecord?.status ?? 'BELUM_ABSEN';
   const lateMinutes = todayRecord && status === 'TERLAMBAT'
-  ? hitungLateMinutes(todayRecord.jamMasuk, data?.shift?.jamMasuk, data?.shift?.toleransiMenit ?? 15)
-  : 0;
+    ? hitungLateMinutes(jamMasuk, data.shift.jamMasuk, data.shift.toleransiMenit)
+    : 0;
 
+  const sisaCuti = data.leaveQuota?.sisaHari ?? 0;
+  const totalCuti = data.leaveQuota?.totalHari ?? 12;
+
+
+  if (!data) {
+    return (
+      <main className="flex-1 min-h-screen">
+        <div className="content-body">
+          <div className="stat-card" style={{ textAlign: 'center', padding: '4rem' }}>
+            Data user tidak ditemukan
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <>
       <main className="flex-1 min-h-screen">
         <header className="top-header">
           <h1 className="page-title">Dashboard</h1>
-          {/* Tombol notifikasi, avatar dsb bisa dipanggil dari sini */}
         </header>
 
         <div className="content-body">
           <div className="stats-grid">
-            {/* Clock In Card */}
             <div className="stat-card">
-              <div className="stat-header">
-                <span className="stat-label">Clock In Hari Ini</span>
-              </div>
+              <div className="stat-header"><span className="stat-label">Clock In Hari Ini</span></div>
               <div className="stat-value">{jamMasuk}</div>
-              <div className="status-badge warning">Terlambat {lateMinutes} menit</div>
+              {['HADIR', 'TERLAMBAT', 'TIDAK_HADIR', 'CUTI_IZIN'].includes(status) && (
+                <div className={`status-badge ${status === 'HADIR' ? 'success' : status === 'TERLAMBAT' ? 'warning' : status === 'TIDAK_HADIR' ? 'danger' : 'default'}`}>{status === 'TERLAMBAT' ? `Terlambat ${lateMinutes} menit` : status}</div>
+              )}
             </div>
 
-            {/* Clock Out Card */}
             <div className="stat-card">
-              <div className="stat-header">
-                <span className="stat-label">Clock Out Hari Ini</span>
-              </div>
+              <div className="stat-header"><span className="stat-label">Clock Out Hari Ini</span></div>
               <div className="stat-value">{jamKeluar}</div>
-              <div className="status-badge success">{status}</div>
+              {['TANPA CLOCK OUT', 'PULANG CEPAT'].includes(status) ? (
+                <div className="status-badge warning">{status}</div>
+              ) : jamKeluar === '--:--' ? (
+                <div className="status-badge warning">Belum Clock Out</div>
+              ) : (
+                <div className="status-badge success">Sudah Clock Out</div>
+              )}
             </div>
 
-            {/* Kuota Cuti */}
             <div className="stat-card">
-              <div className="stat-header">
-                <span className="stat-label">Sisa Kuota Cuti Tahunan</span>
-              </div>
-              <div className="quota-value">{} / {} Hari</div>
+              <div className="stat-header"><span className="stat-label">Sisa Kuota Cuti Tahunan</span></div>
+              <div className="quota-value">{sisaCuti} / {totalCuti} Hari</div>
               <div className="progress-bar">
-                <div className="progress-fill" style={{ width: '100%' }}></div>
+                <div className="progress-fill" style={{ width: `${(1 - sisaCuti/totalCuti)*100}%` }}></div>
               </div>
             </div>
           </div>
 
-          {/* Jadwal Lembur */}
           <div className="section-card">
-            <div className="section-header">
-              <h2 className="section-title">Jadwal Lembur Bulan Ini</h2>
-            </div>
+            <div className="section-header"><h2 className="section-title">Jadwal Lembur Bulan Ini</h2></div>
             <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Tanggal</th>
-                  <th>Jam</th>
-                  <th>Keterangan</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Tanggal</th><th>Jam</th><th>Keterangan</th><th>Status</th></tr></thead>
               <tbody>
-                  <tr>
-                    <td>{}</td>
-                    <td>{}</td>
-                    <td>{}</td>
-                    <td><span className="status-badge pending">Dijadwalkan</span></td>
+                {data.overtime.length > 0 ? data.overtime.map(o => (
+                  <tr key={o.id}>
+                    <td>{format(new Date(o.tanggalLembur), 'dd MMM')}</td>
+                    <td>{o.jamMulai?.toTimeString().slice(0,5)} - {o.jamSelesai?.toTimeString().slice(0,5)}</td>
+                    <td>{o.deskripsi}</td>
+                    <td><span className={`status-badge ${o.status.toLowerCase()}`}>{o.status}</span></td>
                   </tr>
+                )) : (
+                  <tr><td colSpan={4} className="text-center">Tidak ada jadwal lembur</td></tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -105,7 +100,5 @@ export default function DashboardPage() {
 function hitungLateMinutes(jamMasuk: string, shiftMasuk: string, toleransi: number): number {
   const [h, m] = jamMasuk.split(':').map(Number);
   const [sh, sm] = shiftMasuk.split(':').map(Number);
-  const masuk = h * 60 + m;
-  const shift = sh * 60 + sm;
-  return Math.max(0, masuk - shift - toleransi);
+  return Math.max(0, h * 60 + m - (sh * 60 + sm) - toleransi);
 }

@@ -39,6 +39,8 @@ enum StatusPresensi {
 model Departemen {
   id        Int        @id @default(autoincrement()) @map("id_departemen")
   nama      String
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @default(now()) @updatedAt @map("updated_at")
 
   // Relasi: Satu Departemen punya banyak Pengguna
   pengguna  Pengguna[]
@@ -47,24 +49,30 @@ model Departemen {
 }
 
 model Pengguna {
-  id            Int       @id @default(autoincrement()) @map("id_pengguna")
-  pin           String?   @unique
-  idDepartemen  Int?      @map("id_departemen")
-  jamMasuk      DateTime  @db.Time @map("jam_masuk")   // Jam masuk karyawan (mis. 08:00)
-  jamKeluar     DateTime  @db.Time @map("jam_keluar")  // Jam keluar karyawan (mis. 17:00)
-  toleransiMenit Int      @default(15) @map("toleransi_menit") // Toleransi keterlambatan (menit)
-  nama          String
-  email         String    @unique
-  role          Role      @default(EMPLOYEE)
-  jabatan       String?
-  password      String
+  id             Int       @id @default(autoincrement()) @map("id_pengguna")
+  pin            String?   @unique
+  idDepartemen   Int?      @map("id_departemen")
+  jamMasuk       DateTime  @db.Time @map("jam_masuk")   // Jam masuk karyawan (mis. 08:00)
+  jamKeluar      DateTime  @db.Time @map("jam_keluar")  // Jam keluar karyawan (mis. 17:00)
+  toleransiMenit Int       @default(15) @map("toleransi_menit") // Toleransi keterlambatan (menit)
+  nama           String
+  email          String    @unique
+  role           Role      @default(EMPLOYEE)
+  jabatan        String?
+  password       String
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
 
   // Relasi
-  departemen Departemen? @relation(fields: [idDepartemen], references: [id])
-  presensi   Presensi[]
-  cutiIzin   CutiIzin[]
-  lembur     Lembur[]
-  auditLog   AuditLog[]
+  departemen       Departemen? @relation(fields: [idDepartemen], references: [id])
+  presensi         Presensi[]
+  cutiIzin         CutiIzin[]  @relation("CutiIzinPemohon")
+  cutiDisetujui    CutiIzin[]  @relation("CutiIzinApprover")
+  leaveQuota       LeaveQuota[]
+  lembur           Lembur[]    @relation("LemburKaryawan")
+  lemburDibuat     Lembur[]    @relation("LemburPembuat")
+  lemburDisetujui  Lembur[]    @relation("LemburApprover")
+  auditLog         AuditLog[]
 
   @@map("pengguna")
 }
@@ -76,43 +84,83 @@ model Presensi {
   jamMasuk        DateTime       @db.Time @map("jam_masuk")
   jamKeluar       DateTime?      @db.Time @map("jam_keluar") // Bisa null jika belum clock out
   status          StatusPresensi @default(HADIR) @map("status")
+  durasiMenit     Int?           @map("durasi_menit")
+  deviceId        String?        @map("device_id")
+  catatan         String?        @db.Text
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at")
 
   // Relasi
   pengguna Pengguna @relation(fields: [idPengguna], references: [id], onDelete: Cascade)
 
   @@unique([idPengguna, tanggalPresensi], name: "id_pengguna_tanggal_presensi")
+  @@index([tanggalPresensi])
   @@map("presensi")
 }
 
 model CutiIzin {
-  id             Int             @id @default(autoincrement()) @map("id_cuti_izin")
-  idPengguna     Int             @map("id_pengguna")
-  jenisCutiIzin  String          @map("jenis_cuti_izin") // Bisa diubah jadi Enum jika datanya pasti
-  tanggalMulai   DateTime        @db.Date @map("tanggal_mulai")
-  tanggalSelesai DateTime        @db.Date @map("tanggal_selesai")
-  alasan         String          @db.Text
-  status         StatusPengajuan @default(PENDING)
-  tanggalDibuat  DateTime        @default(now()) @map("tanggal_dibuat")
-  buktiUrl       String?         @map("bukti_url") // Opsional, jika user upload surat dokter
+  id                 Int             @id @default(autoincrement()) @map("id_cuti_izin")
+  idPengguna         Int             @map("id_pengguna")
+  jenisCutiIzin      String          @map("jenis_cuti_izin") // Bisa diubah jadi Enum jika datanya pasti
+  tanggalMulai       DateTime        @db.Date @map("tanggal_mulai")
+  tanggalSelesai     DateTime        @db.Date @map("tanggal_selesai")
+  alasan             String          @db.Text
+  status             StatusPengajuan @default(PENDING)
+  buktiUrl           String?         @map("bukti_url") // Opsional, jika user upload surat dokter
+  jumlahHari         Int?            @map("jumlah_hari")
+  disetujuiOleh      Int?            @map("disetujui_oleh")
+  tanggalPersetujuan DateTime?       @map("tanggal_persetujuan")
+  tanggalDibuat      DateTime        @default(now()) @map("tanggal_dibuat")
+  updatedAt          DateTime        @default(now()) @updatedAt @map("updated_at")
 
   // Relasi
-  pengguna Pengguna @relation(fields: [idPengguna], references: [id], onDelete: Cascade)
+  pengguna Pengguna  @relation("CutiIzinPemohon", fields: [idPengguna], references: [id], onDelete: Cascade)
+  approver Pengguna? @relation("CutiIzinApprover", fields: [disetujuiOleh], references: [id])
 
+  @@index([idPengguna, status])
   @@map("cuti_izin")
 }
 
-model Lembur {
-  id            Int             @id @default(autoincrement()) @map("id_lembur")
-  idPengguna    Int             @map("id_pengguna")
-  tanggalLembur DateTime        @db.Date @map("tanggal_lembur")
-  jamMulai      DateTime        @db.Time @map("jam_mulai")
-  jamSelesai    DateTime?       @db.Time @map("jam_selesai")
-  deskripsi     String          @db.Text
-  status        StatusPengajuan @default(PENDING)
-  tanggalDibuat DateTime        @default(now()) @map("tanggal_dibuat")
+model LeaveQuota {
+  id           Int       @id @default(autoincrement()) @map("id_quota")
+  idPengguna   Int       @map("id_pengguna")
+  tahun        Int
+  totalHari    Int       @default(12) @map("total_hari")
+  hariTerpakai Int       @default(0) @map("hari_terpakai")
+  sisaHari     Int       @default(12) @map("sisa_hari")
+  tanggalReset DateTime? @db.Date @map("tanggal_reset")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
 
   // Relasi
   pengguna Pengguna @relation(fields: [idPengguna], references: [id], onDelete: Cascade)
+
+  @@unique([idPengguna, tahun], name: "id_pengguna_tahun")
+  @@map("leave_quota")
+}
+
+model Lembur {
+  id                 Int             @id @default(autoincrement()) @map("id_lembur")
+  idPengguna         Int             @map("id_pengguna")
+  dibuatOleh         Int?            @map("dibuat_oleh") // BOD/HRD
+  nomorSpkl          String?         @unique @map("nomor_spkl")
+  tanggalLembur      DateTime        @db.Date @map("tanggal_lembur")
+  jamMulai           DateTime        @db.Time @map("jam_mulai")
+  jamSelesai         DateTime?       @db.Time @map("jam_selesai")
+  deskripsi          String          @db.Text
+  status             StatusPengajuan @default(PENDING)
+  disetujuiOleh      Int?            @map("disetujui_oleh")
+  tanggalPersetujuan DateTime?       @map("tanggal_persetujuan")
+  estimasiJam        Decimal?        @db.Decimal(5, 2) @map("estimasi_jam")
+  tarifPerJam        Decimal?        @db.Decimal(10, 2) @map("tarif_per_jam")
+  jumlahBayar        Decimal?        @db.Decimal(12, 2) @map("jumlah_bayar")
+  tanggalDibuat      DateTime        @default(now()) @map("tanggal_dibuat")
+  updatedAt          DateTime        @default(now()) @updatedAt @map("updated_at")
+
+  // Relasi
+  pengguna Pengguna  @relation("LemburKaryawan", fields: [idPengguna], references: [id], onDelete: Cascade)
+  pembuat  Pengguna? @relation("LemburPembuat", fields: [dibuatOleh], references: [id])
+  approver Pengguna? @relation("LemburApprover", fields: [disetujuiOleh], references: [id])
 
   @@map("lembur")
 }

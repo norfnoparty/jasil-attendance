@@ -109,6 +109,17 @@ export default function LeaveRequestForm({ onSuccess }: LeaveRequestFormProps) {
             setError("Bukti wajib diunggah untuk izin sakit");
             return;
         }
+        if (file) {
+            const allowedMime = ["application/pdf", "image/png", "image/jpeg"];
+            if (!allowedMime.includes(file.type)) {
+                setError("Format file harus PDF, PNG, atau JPG");
+                return;
+            }
+            if (file.size > 5 * 1024 * 1024) {
+                setError("Ukuran file maksimal 5MB");
+                return;
+            }
+        }
 
         setLoading(true);
         try {
@@ -116,7 +127,7 @@ export default function LeaveRequestForm({ onSuccess }: LeaveRequestFormProps) {
             if (file) {
                 const formData = new FormData();
                 formData.append("file", file);
-                const uploadRes = await fetch("/api/upload", {
+                const uploadRes = await fetch("/api/leave/file-upload", {
                     method: "POST",
                     body: formData,
                 });
@@ -125,7 +136,7 @@ export default function LeaveRequestForm({ onSuccess }: LeaveRequestFormProps) {
                     setError(uploadData.error || "Gagal mengunggah bukti");
                     return;
                 }
-                buktiUrl = uploadData.url ?? null;
+                buktiUrl = uploadData.file_url ?? null;
             }
 
             const res = await fetch("/api/leave/request", {
@@ -157,46 +168,87 @@ export default function LeaveRequestForm({ onSuccess }: LeaveRequestFormProps) {
         } finally {
             setLoading(false);
         }
+    }
 
-        return (
-            <>
-                <form onSubmit={handleSubmit} className="w-full">
-                    {/* Jenis permohonan */}
+    return (
+        <>
+            <form onSubmit={handleSubmit} className="w-full">
+                {/* Jenis permohonan */}
+                <div className="form-group">
+                    <label className="form-label">Jenis Permohonan</label>
+                    <Select
+                        value={jenisCutiIzin || null}
+                        onValueChange={handleChangeType}
+                    >
+                        <SelectTrigger className="form-select">
+                            <SelectValue placeholder="Pilih Jenis Permohonan" />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-md p-2 flex-1 from-select">
+                            {LEAVE_TYPES.map((item) => (
+                                <SelectItem
+                                    key={item.value}
+                                    value={item.value}
+                                    className="rounded-md"
+                                >
+                                    {item.label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
+                {/* Tanggal Mulai */}
+                <div className="form-group">
+                    <label className="form-label">
+                        {" "}
+                        {isSingleDay ? "Tanggal" : "Tanggal Mulai"}
+                    </label>
+                    <Popover>
+                        <PopoverTrigger className="w-full">
+                            <Button
+                                type="button"
+                                id="tanggal-mulai"
+                                variant="outline"
+                                className="form-input justify-start text-left font-normal"
+                            >
+                                {tanggalMulai ? (
+                                    tanggalMulai.toLocaleDateString("id-ID", {
+                                        day: "2-digit",
+                                        month: "long",
+                                        year: "numeric",
+                                    })
+                                ) : (
+                                    <span className="text-muted-foreground">
+                                        dd/mm/yyyy
+                                    </span>
+                                )}
+                                <CalendarIcon className="ml-auto h-4 w-4" />
+                            </Button>
+                        </PopoverTrigger>
+
+                        <PopoverContent className="w-auto p-0" align="start">
+                            <Calendar
+                                mode="single"
+                                selected={tanggalMulai}
+                                onSelect={handleSelectStart}
+                                className="rounded-sm"
+                            />
+                        </PopoverContent>
+                    </Popover>
+                </div>
+                {/* Tanggal Selesai */}
+                {!isSingleDay && (
                     <div className="form-group">
-                        <label className="form-label">Jenis Permohonan</label>
-                        <Select>
-                            <SelectTrigger className="form-select">
-                                <SelectValue placeholder="Pilih Jenis Permohonan" />
-                            </SelectTrigger>
-                            <SelectContent className="rounded-md p-2 flex-1 from-select">
-                                {LEAVE_TYPES.map((item) => (
-                                    <SelectItem
-                                        key={item.value}
-                                        value={item.value}
-                                        className="rounded-md"
-                                    >
-                                        {item.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    {/* Tanggal Mulai */}
-                    <div className="form-group">
-                        <label className="form-label">
-                            {" "}
-                            {isSingleDay ? "Tanggal" : "Tanggal Mulai"}
-                        </label>
+                        <label className="form-label">Tanggal Selesai</label>
                         <Popover>
-                            <PopoverTrigger className="w-full">
+                            <PopoverTrigger className="from-input w-full">
                                 <Button
                                     type="button"
-                                    id="tanggal-mulai"
+                                    id="tanggal-selesai"
                                     variant="outline"
                                     className="form-input justify-start text-left font-normal"
                                 >
-                                    {tanggalMulai ? (
-                                        tanggalMulai.toLocaleDateString(
+                                    {tanggalSelesai ? (
+                                        tanggalSelesai.toLocaleDateString(
                                             "id-ID",
                                             {
                                                 day: "2-digit",
@@ -219,128 +271,72 @@ export default function LeaveRequestForm({ onSuccess }: LeaveRequestFormProps) {
                             >
                                 <Calendar
                                     mode="single"
-                                    selected={tanggalMulai}
-                                    onSelect={setTanggalMulai}
+                                    selected={tanggalSelesai}
+                                    onSelect={setTanggalSelesai}
                                     className="rounded-sm"
                                 />
                             </PopoverContent>
                         </Popover>
                     </div>
-                    {/* Tanggal Selesai */}
-                    {!isSingleDay && (
-                        <div className="form-group">
-                            <label className="form-label">
-                                Tanggal Selesai
-                            </label>
-                            <Popover>
-                                <PopoverTrigger className="from-input w-full">
-                                    <Button
-                                        type="button"
-                                        id="tanggal-selesai"
-                                        variant="outline"
-                                        className="form-input justify-start text-left font-normal"
-                                    >
-                                        {tanggalSelesai ? (
-                                            tanggalSelesai.toLocaleDateString(
-                                                "id-ID",
-                                                {
-                                                    day: "2-digit",
-                                                    month: "long",
-                                                    year: "numeric",
-                                                },
-                                            )
-                                        ) : (
-                                            <span className="text-muted-foreground">
-                                                dd/mm/yyyy
-                                            </span>
-                                        )}
-                                        <CalendarIcon className="ml-auto h-4 w-4" />
-                                    </Button>
-                                </PopoverTrigger>
+                )}
 
-                                <PopoverContent
-                                    className="w-auto p-0"
-                                    align="start"
-                                >
-                                    <Calendar
-                                        mode="single"
-                                        selected={tanggalSelesai}
-                                        onSelect={setTanggalSelesai}
-                                        className="rounded-sm"
-                                    />
-                                </PopoverContent>
-                            </Popover>
-                        </div>
-                    )}
-
-                    {/* Box Keterangan */}
-                    <div className="form-group">
-                        <label className="form-label">Alasan/Keterangan</label>
-                        <textarea
-                            className="form-textarea"
-                            value={alasan}
-                            onChange={(e) => setAlasan(e.target.value)}
-                            placeholder="Jelaskan permohonan cuti/izin anda"
-                        />
-                    </div>
-                    {/* Upload File */}
-                    <div className="form-group">
-                        <label className="form-label">
-                            Upload Surat Dokter / Dokumen Pendukung
-                            {isMedical && (
-                                <span className="text-red-500">*</span>
+                {/* Box Keterangan */}
+                <div className="form-group">
+                    <label className="form-label">Alasan/Keterangan</label>
+                    <textarea
+                        className="form-textarea"
+                        value={alasan}
+                        onChange={(e) => setAlasan(e.target.value)}
+                        placeholder="Jelaskan permohonan cuti/izin anda"
+                    />
+                </div>
+                {/* Upload File */}
+                <div className="form-group">
+                    <label className="form-label">
+                        Upload Surat Dokter / Dokumen Pendukung
+                        {isMedical && <span className="text-red-500">*</span>}
+                    </label>
+                    <div className="flex-col flex">
+                        <label htmlFor="file-upload" className="file-upload">
+                            <Upload className="w-5 h-5 mx-auto" />
+                            <p className="text-sm text-zinc-500">
+                                Klik untuk upload atau drag & drop file di sini
+                            </p>
+                            <p className="text-[10px] text-zinc-400">
+                                Format: JPG, PNG, PDF (Maks. 5MB)
+                            </p>
+                            {file && (
+                                <p className="mt-2 text-sm text-zinc-500">
+                                    Dipilih: {file.name}
+                                </p>
                             )}
                         </label>
-                        <div className="flex-col flex">
-                            <label
-                                htmlFor="file-upload"
-                                className="file-upload"
-                            >
-                                <Upload className="w-5 h-5 mx-auto" />
-                                <p className="text-sm text-zinc-500">
-                                    Klik untuk upload atau drag & drop file di
-                                    sini
-                                </p>
-                                <p className="text-[10px] text-zinc-400">
-                                    Format: JPG, PNG, PDF (Maks. 5MB)
-                                </p>
-                                {file && (
-                                    <p className="mt-2 text-sm text-zinc-500">
-                                        Dipilih: {file.name}
-                                    </p>
-                                )}
-                            </label>
-                            <input
-                                id="file-upload"
-                                type="file"
-                                className="hidden"
-                                accept=".pdf,.png,.jpg,.jpeg"
-                                onChange={(e) =>
-                                    setFile(
-                                        e.target.files
-                                            ? e.target.files[0]
-                                            : null,
-                                    )
-                                }
-                            />
-                        </div>
+                        <input
+                            id="file-upload"
+                            type="file"
+                            className="hidden"
+                            accept=".pdf,.png,.jpg,.jpeg"
+                            onChange={(e) =>
+                                setFile(
+                                    e.target.files ? e.target.files[0] : null,
+                                )
+                            }
+                        />
                     </div>
-                    {error && (
-                        <p className="text-red-600 text-sm mt-1">{error}</p>
-                    )}
-                    {success && (
-                        <p className="text-green-600 text-sm mt-1">{success}</p>
-                    )}
+                </div>
+                {error && <p className="text-red-600 text-sm mt-1">{error}</p>}
+                {success && (
+                    <p className="text-green-600 text-sm mt-1">{success}</p>
+                )}
 
-                    <Button
-                        type="submit"
-                        disabled={loading}
-                        className="btn primary"
-                    >
-                        {loading ? "Sedang Mengirim..." : "Kirim Permohonan"}
-                    </Button>
-                </form>
-            </>
-        );
-    }
+                <Button
+                    type="submit"
+                    disabled={loading}
+                    className="btn primary"
+                >
+                    {loading ? "Sedang Mengirim..." : "Kirim Permohonan"}
+                </Button>
+            </form>
+        </>
+    );
 }

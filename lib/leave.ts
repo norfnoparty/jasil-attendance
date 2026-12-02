@@ -33,8 +33,8 @@ export function validateLeaveInput(body: LeaveRequestInput) {
         return { error: 'Tanggal mulai dan tanggal selesai wajib diisi'};
     }
     
-    const start = new Date(tanggal_mulai + 'T00:00:00');
-    const end = new Date(tanggal_selesai + 'T00:00:00');
+    const start = new Date(tanggal_mulai + 'T00:00:0Z');
+    const end = new Date(tanggal_selesai + 'T00:00:0Z');
 
     if (isNaN(start.getTime()) || isNaN(end.getTime())) {
         return { error: 'Tanggal mulai atau tanggal selesai tidak valid'};
